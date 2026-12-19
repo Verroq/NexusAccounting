@@ -41,9 +41,11 @@ async function markMoonCooling(moonId, name, systemName, remainingSec) {
   await markMoonSurveyed(moonId, name, systemName, Date.now() + remainingSec * 1000 - XENO_COOLDOWN_MS);
 }
 
-async function markMoonSurveyed(moonId, name, systemName, finishAt) {
+// systemId only for our own launches: a system gives one clue per channel, so
+// the whole system is skipped while the entry lasts.
+async function markMoonSurveyed(moonId, name, systemName, finishAt, systemId) {
   const surveyed = await loadSurveyedMoons();
-  surveyed[moonId] = { at: finishAt, name, systemName };
+  surveyed[moonId] = { at: finishAt, name, systemName, systemId };
   await browser.storage.local.set({ xeno_surveyed_moons: surveyed });
 }
 
@@ -332,10 +334,10 @@ async function renderCooldownTable() {
 // The nearest unowned Ancient moon of site type `trace` ('' = any) not already
 // targeted by an in-flight ruins survey, scanning outward system-by-system from
 // `src` (reuses finder.js's shared per-system cache). Returns { moon, system, distance } or null.
-async function findNearestAncientMoon(src, srcSystemId, targetedMoonIds, surveyedMoons, trace, onProgress, onCooldown, onSameSystem) {
+async function findNearestAncientMoon(src, srcSystemId, skipSystems, targetedMoonIds, surveyedMoons, trace, onProgress, onCooldown, onSameSystem) {
   const map = await loadMap();
   const targets = map.systems
-    .filter(s => s.id !== srcSystemId && (s.visibility === 'full' || s.visibility === 'partial'))
+    .filter(s => s.id !== srcSystemId && !skipSystems.has(s.id) && (s.visibility === 'full' || s.visibility === 'partial'))
     .map(s => ({ s, d: Math.hypot(s.x - src.x, s.y - src.y) }))
     .sort((a, b) => a.d - b.d)
     .slice(0, 500);
@@ -406,6 +408,12 @@ async function launchRuinsSurvey() {
     .filter(m => m.missionType === 'xeno_survey')
     .map(m => m.cargo && m.cargo._targetMoonId)
     .filter(id => id != null));
+  // Systems already surveyed (in flight, or our launch still in the window):
+  // another moon there gives no clue.
+  const skipSystems = new Set([
+    ...(mi.missions || []).filter(m => m.missionType === 'xeno_survey').map(m => m.targetSystemId),
+    ...Object.values(surveyedMoons).map(e => e.systemId),
+  ].filter(id => id != null));
 
   const trace = document.getElementById('xn-trace').value;
   const kind = trace ? `${traceLabel(trace)} ` : '';
@@ -414,7 +422,7 @@ async function launchRuinsSurvey() {
   status.textContent = `Scanning for the nearest ${kind}Ancient moon…`;
   let found;
   try {
-    found = await findNearestAncientMoon(src, planet.systemId, targetedMoonIds, surveyedMoons, trace,
+    found = await findNearestAncientMoon(src, planet.systemId, skipSystems, targetedMoonIds, surveyedMoons, trace,
       (scanned, total) => { status.textContent = `Scanning… ${scanned}/${total} systems.`; },
       (moon, left) => { status.textContent = `${moon.name} on cooldown (${fmtCountdown(left * 1000)}), skipped…`; renderCooldownTable(); },
       moon => { status.textContent = `${moon.name}: system already gave your channel a clue, skipped…`; });
@@ -458,6 +466,6 @@ async function launchRuinsSurvey() {
     refreshMissions();
   }
   const finishAt = mission && mission.returnDepartsAt ? Date.parse(mission.returnDepartsAt) : Date.now();
-  await markMoonSurveyed(found.moon.id, found.moon.name, found.system.name || `#${found.system.id}`, finishAt);
+  await markMoonSurveyed(found.moon.id, found.moon.name, found.system.name || `#${found.system.id}`, finishAt, found.system.id);
   renderCooldownTable();
 }
