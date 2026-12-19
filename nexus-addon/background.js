@@ -340,6 +340,7 @@ browser.runtime.onMessage.addListener((msg, sender) => {
   if (msg.type === 'GET_UNIVERSES') return getUniverses();
   if (msg.type === 'GET_PLANET_SHIPS') return getPlanetShips(msg.planetId, u);
   if (msg.type === 'GET_MISSIONS') return apiGet('/api/fleet/missions', u);
+  if (msg.type === 'GET_XENO_MOON') return apiGet(`/api/xeno/moons/${msg.moonId}`, u);
   if (msg.type === 'REFRESH_DEBRIS') return refreshDebris();
   if (msg.type === 'GET_FUEL_ESTIMATE') {
     // POST: routed through the game tab (same-origin) — a Bearer POST from the
