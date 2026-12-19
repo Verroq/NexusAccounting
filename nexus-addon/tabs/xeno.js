@@ -4,13 +4,12 @@
 // Ruins survey: POST /api/fleet/xeno-survey { sourcePlanetId, targetMoonId, ships }
 // (confirmed against a live send).
 //
-// Eligibility (the game exposes no moon cooldown/survey-state field anywhere,
-// so this is a best-effort proxy): moonType 'ancient' AND unowned
-// (userId == null), not already targeted by an in-flight xeno_survey (checked
-// via GET_MISSIONS' cargo._targetMoonId), and not within 48h of when our last
-// survey there finished (returnDepartsAt, not launch time — tracked locally
-// in storage since the game gives no way to read this back, so it's lost if
-// storage is cleared/reset).
+// Eligibility: moonType 'ancient' AND unowned (userId == null), not already
+// targeted by an in-flight xeno_survey (checked via GET_MISSIONS'
+// cargo._targetMoonId), not within 48h of when our last survey there finished
+// (tracked locally), and not on the game's own cooldown: GET /api/xeno/moons/{id}
+// → cooldownRemainingSeconds, the field the game's survey dialog blocks on
+// (covers surveys by other players too).
 
 import { SCAN_CACHE_MAX, getSystemPlanets } from './finder.js';
 import { loadFleetTemplates } from './fleets.js';
@@ -33,6 +32,12 @@ async function loadSurveyedMoons() {
     if (now - entry.at < XENO_COOLDOWN_MS) kept[id] = entry;
   }
   return kept;
+}
+
+// A moon the game reports on cooldown: stored like our own surveys (`at` = when
+// its 48h started) so the scan skips it and the cooldown table lists it.
+async function markMoonCooling(moonId, name, systemName, remainingSec) {
+  await markMoonSurveyed(moonId, name, systemName, Date.now() + remainingSec * 1000 - XENO_COOLDOWN_MS);
 }
 
 async function markMoonSurveyed(moonId, name, systemName, finishAt) {
@@ -326,7 +331,7 @@ async function renderCooldownTable() {
 // The nearest unowned Ancient moon of site type `trace` ('' = any) not already
 // targeted by an in-flight ruins survey, scanning outward system-by-system from
 // `src` (reuses finder.js's shared per-system cache). Returns { moon, system, distance } or null.
-async function findNearestAncientMoon(src, srcSystemId, targetedMoonIds, surveyedMoons, trace, onProgress) {
+async function findNearestAncientMoon(src, srcSystemId, targetedMoonIds, surveyedMoons, trace, onProgress, onCooldown) {
   const map = await loadMap();
   const targets = map.systems
     .filter(s => s.id !== srcSystemId && (s.visibility === 'full' || s.visibility === 'partial'))
@@ -345,11 +350,19 @@ async function findNearestAncientMoon(src, srcSystemId, targetedMoonIds, surveye
       try {
         data = await getSystemPlanets(sys.id, cache, XENO_CACHE_TTL);
       } catch { scanned++; continue; }
-      const moon = (data.moons || []).find(m =>
+      const moons = (data.moons || []).filter(m =>
         m.moonType === 'ancient' && m.userId == null && !targetedMoonIds.has(m.id) && !(m.id in surveyedMoons) &&
         (!trace || xenoTrace(m.id) === trace));
       scanned++;
-      if (moon) return { moon, system: sys, distance: Math.round(d) };
+      for (const moon of moons) {
+        // ponytail: lookup error = assume ready; the send reports a real cooldown anyway
+        const info = await browser.runtime.sendMessage({ type: 'GET_XENO_MOON', moonId: moon.id }).catch(() => null);
+        const left = Number(info?.cooldownRemainingSeconds) || 0;
+        if (left <= 0) return { moon, system: sys, distance: Math.round(d) };
+        surveyedMoons[moon.id] = true;
+        await markMoonCooling(moon.id, moon.name, sys.name || `#${sys.id}`, left);
+        onCooldown(moon, left);
+      }
       if (scanned % 10 === 0) onProgress(scanned, targets.length);
       await new Promise(r => setTimeout(r, 80));   // be polite to the game API
     }
@@ -398,7 +411,8 @@ async function launchRuinsSurvey() {
   let found;
   try {
     found = await findNearestAncientMoon(src, planet.systemId, targetedMoonIds, surveyedMoons, trace,
-      (scanned, total) => { status.textContent = `Scanning… ${scanned}/${total} systems.`; });
+      (scanned, total) => { status.textContent = `Scanning… ${scanned}/${total} systems.`; },
+      (moon, left) => { status.textContent = `${moon.name} on cooldown (${fmtCountdown(left * 1000)}), skipped…`; renderCooldownTable(); });
   } finally {
     xnRunning = false;
     btn.textContent = 'Launch Ruins Survey';
@@ -416,7 +430,15 @@ async function launchRuinsSurvey() {
   const res = await browser.runtime.sendMessage({
     type: 'SEND_XENO_SURVEY', sourcePlanetId: planetId, targetMoonId: found.moon.id, ships: r.ships,
   });
-  if (res.error) { status.textContent = `Launch failed: ${res.error}`; return; }
+  if (res.error) {
+    // Not offered again by the next scan; the game gives no time here, so assume a full 48h.
+    if (/cooldown/i.test(res.error)) {
+      await markMoonCooling(found.moon.id, found.moon.name, sysName, XENO_COOLDOWN_MS / 1000);
+      renderCooldownTable();
+    }
+    status.textContent = `Launch failed: ${res.error}`;
+    return;
+  }
   status.textContent = `Fleet sent to ${found.moon.name} ✓`;
   updateAvail();
   refreshMissions();

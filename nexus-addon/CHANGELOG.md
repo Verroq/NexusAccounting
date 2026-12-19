@@ -6,6 +6,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Xeno survey stuck on a moon on cooldown**: the scan now asks the game
+  for each candidate moon's cooldown (the one its own survey dialog shows)
+  and skips moons still cooling down, surveys by other players included,
+  then keeps looking for the next nearest. Skipped moons appear in the
+  cooldown table. A launch refused for a cooldown also puts the moon there,
+  so the next scan won't offer it again.
+
 ## [3.0.4] - 2026-12-19
 
 ### Added
