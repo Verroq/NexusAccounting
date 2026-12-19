@@ -13,6 +13,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   then keeps looking for the next nearest. Skipped moons appear in the
   cooldown table. A launch refused for a cooldown also puts the moon there,
   so the next scan won't offer it again.
+- **Xeno survey on a system that already gave a clue**: moons whose survey
+  the game says would give nothing new ("This system already gave your
+  channel a clue") are skipped as well.
 
 ## [3.0.4] - 2026-12-19
 

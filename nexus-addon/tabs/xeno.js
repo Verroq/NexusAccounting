@@ -9,7 +9,8 @@
 // cargo._targetMoonId), not within 48h of when our last survey there finished
 // (tracked locally), and not on the game's own cooldown: GET /api/xeno/moons/{id}
 // → cooldownRemainingSeconds, the field the game's survey dialog blocks on
-// (covers surveys by other players too).
+// (covers surveys by other players too). The same reply's clue.outcome
+// 'same_system' (system already gave your channel a clue) is skipped too.
 
 import { SCAN_CACHE_MAX, getSystemPlanets } from './finder.js';
 import { loadFleetTemplates } from './fleets.js';
@@ -331,7 +332,7 @@ async function renderCooldownTable() {
 // The nearest unowned Ancient moon of site type `trace` ('' = any) not already
 // targeted by an in-flight ruins survey, scanning outward system-by-system from
 // `src` (reuses finder.js's shared per-system cache). Returns { moon, system, distance } or null.
-async function findNearestAncientMoon(src, srcSystemId, targetedMoonIds, surveyedMoons, trace, onProgress, onCooldown) {
+async function findNearestAncientMoon(src, srcSystemId, targetedMoonIds, surveyedMoons, trace, onProgress, onCooldown, onSameSystem) {
   const map = await loadMap();
   const targets = map.systems
     .filter(s => s.id !== srcSystemId && (s.visibility === 'full' || s.visibility === 'partial'))
@@ -357,6 +358,9 @@ async function findNearestAncientMoon(src, srcSystemId, targetedMoonIds, surveye
       for (const moon of moons) {
         // ponytail: lookup error = assume ready; the send reports a real cooldown anyway
         const info = await browser.runtime.sendMessage({ type: 'GET_XENO_MOON', moonId: moon.id }).catch(() => null);
+        // clue.outcome 'same_system': this system already gave your channel a
+        // clue, so the survey yields nothing. Skipped for this scan only.
+        if (info?.clue?.outcome === 'same_system') { onSameSystem(moon); continue; }
         const left = Number(info?.cooldownRemainingSeconds) || 0;
         if (left <= 0) return { moon, system: sys, distance: Math.round(d) };
         surveyedMoons[moon.id] = true;
@@ -412,7 +416,8 @@ async function launchRuinsSurvey() {
   try {
     found = await findNearestAncientMoon(src, planet.systemId, targetedMoonIds, surveyedMoons, trace,
       (scanned, total) => { status.textContent = `Scanning… ${scanned}/${total} systems.`; },
-      (moon, left) => { status.textContent = `${moon.name} on cooldown (${fmtCountdown(left * 1000)}), skipped…`; renderCooldownTable(); });
+      (moon, left) => { status.textContent = `${moon.name} on cooldown (${fmtCountdown(left * 1000)}), skipped…`; renderCooldownTable(); },
+      moon => { status.textContent = `${moon.name}: system already gave your channel a clue, skipped…`; });
   } finally {
     xnRunning = false;
     btn.textContent = 'Launch Ruins Survey';
