@@ -32,7 +32,7 @@ the dashboard has a picker to browse each one's data.
 | Group | Screens |
 |---|---|
 | Overview | Global — resources collected, ships lost and their rebuild cost, per period |
-| Operations | Surveys · Pirates · Mining · Battles · Debris · Expeditions · Wormhole · Xeno (ruins surveys, by site type) · Shared Intel |
+| Operations | Surveys · Pirates · Mining · Battles · Debris · Expeditions · Wormhole · Xeno (ruins surveys by site type, skipping moons on cooldown) · Shared Intel |
 | Alliance | Stations — stock vs. caps, alerts, withdraw/deposit ledger, dispatch haulers and defense |
 | Explore | Galaxy Scout · Asteroid Fields (with live search) · Scouting — collect debris, survey, investigate |
 | Market & R&D | Market · Fleet Templates · Tech Tree · Combat Simulator (the game's own engine, with your intel as the defender and your own bonuses on either side) |

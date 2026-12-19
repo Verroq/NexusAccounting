@@ -6,6 +6,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [3.0.5] - 2026-12-19
+
 ### Fixed
 - **Xeno survey stuck on a moon on cooldown**: the scan now asks the game
   for each candidate moon's cooldown (the one its own survey dialog shows)
