@@ -6,6 +6,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Xeno site type**: the Xeno tab has a Site type picker (Any, Ruins,
+  Spire, Observatory, Necropolis). Ruins surveys then go to the nearest
+  unowned Ancient moon of that type, and the confirmation shows the type.
+  The type is computed from the moon id exactly as the game does.
+
 ## [3.0.3] - 2026-10-31
 
 ### Fixed

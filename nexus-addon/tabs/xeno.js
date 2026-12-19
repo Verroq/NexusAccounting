@@ -14,7 +14,10 @@
 
 import { SCAN_CACHE_MAX, getSystemPlanets } from './finder.js';
 import { loadFleetTemplates } from './fleets.js';
+import { XENO_TRACES, xenoTrace } from './xeno-trace.js';
 import { RESOURCE_SERIES, appendExtraResourceCards, applySort, attachSortable, clearAvailStrip, computeRawLossCost, computeSeries, confirmDialog, fillResourceCards, filterZone, fmt, fmtCountdown, fuelForMode, getLabelKey, getMode, inWindowRange, makeMissionBar, makeResourceDoughnut, makeResourceLineChart, makeStatCard, periodLabelFor, renderAvailStrip, renderPagedTable, rememberSelection, rememberedSelections, store, windowActive, zeroCell } from '../common.js';
+
+const traceLabel = t => t[0].toUpperCase() + t.slice(1);
 
 const XENO_CACHE_TTL = 24 * 3600 * 1000;   // moon ownership rarely changes
 const XENO_COOLDOWN_MS = 48 * 3600 * 1000; // local cooldown after we survey a moon
@@ -164,6 +167,7 @@ export async function initXenoTab() {
   if (saved['xn-planet'] && xnPlanets.some(p => String(p.id) === saved['xn-planet'])) {
     pSel.value = saved['xn-planet'];
   }
+  if (XENO_TRACES.includes(saved['xn-trace'])) document.getElementById('xn-trace').value = saved['xn-trace'];
 
   await refreshTemplates();
   browser.storage.onChanged.addListener((changes, area) => {
@@ -175,6 +179,7 @@ export async function initXenoTab() {
     updateAvail();
   });
   document.getElementById('xn-template').addEventListener('change', e => rememberSelection('xn-template', e.target.value));
+  document.getElementById('xn-trace').addEventListener('change', e => rememberSelection('xn-trace', e.target.value));
   document.getElementById('xn-scan').addEventListener('click', launchRuinsSurvey);
 
   setInterval(() => {
@@ -318,10 +323,10 @@ async function renderCooldownTable() {
   }
 }
 
-// The nearest unowned Ancient moon not already targeted by an in-flight ruins
-// survey, scanning outward system-by-system from `src` (reuses finder.js's
-// shared per-system cache). Returns { moon, system, distance } or null.
-async function findNearestAncientMoon(src, srcSystemId, targetedMoonIds, surveyedMoons, onProgress) {
+// The nearest unowned Ancient moon of site type `trace` ('' = any) not already
+// targeted by an in-flight ruins survey, scanning outward system-by-system from
+// `src` (reuses finder.js's shared per-system cache). Returns { moon, system, distance } or null.
+async function findNearestAncientMoon(src, srcSystemId, targetedMoonIds, surveyedMoons, trace, onProgress) {
   const map = await loadMap();
   const targets = map.systems
     .filter(s => s.id !== srcSystemId && (s.visibility === 'full' || s.visibility === 'partial'))
@@ -341,7 +346,8 @@ async function findNearestAncientMoon(src, srcSystemId, targetedMoonIds, surveye
         data = await getSystemPlanets(sys.id, cache, XENO_CACHE_TTL);
       } catch { scanned++; continue; }
       const moon = (data.moons || []).find(m =>
-        m.moonType === 'ancient' && m.userId == null && !targetedMoonIds.has(m.id) && !(m.id in surveyedMoons));
+        m.moonType === 'ancient' && m.userId == null && !targetedMoonIds.has(m.id) && !(m.id in surveyedMoons) &&
+        (!trace || xenoTrace(m.id) === trace));
       scanned++;
       if (moon) return { moon, system: sys, distance: Math.round(d) };
       if (scanned % 10 === 0) onProgress(scanned, targets.length);
@@ -384,23 +390,25 @@ async function launchRuinsSurvey() {
     .map(m => m.cargo && m.cargo._targetMoonId)
     .filter(id => id != null));
 
+  const trace = document.getElementById('xn-trace').value;
+  const kind = trace ? `${traceLabel(trace)} ` : '';
   xnRunning = true;
   btn.textContent = 'Stop';
-  status.textContent = 'Scanning for the nearest Ancient moon…';
+  status.textContent = `Scanning for the nearest ${kind}Ancient moon…`;
   let found;
   try {
-    found = await findNearestAncientMoon(src, planet.systemId, targetedMoonIds, surveyedMoons,
+    found = await findNearestAncientMoon(src, planet.systemId, targetedMoonIds, surveyedMoons, trace,
       (scanned, total) => { status.textContent = `Scanning… ${scanned}/${total} systems.`; });
   } finally {
     xnRunning = false;
     btn.textContent = 'Launch Ruins Survey';
   }
-  if (!found) { status.textContent = 'No unclaimed Ancient moon found nearby.'; return; }
+  if (!found) { status.textContent = `No unclaimed ${kind}Ancient moon found nearby.`; return; }
 
   const r = await templateShips(document.getElementById('xn-template').value, planetId);
   if (r.error) { status.textContent = r.error; return; }
   const sysName = found.system.name || `#${found.system.id}`;
-  if (!await confirmDialog(`Launch ruins survey?\n\nTarget: ${found.moon.name} (${sysName}, ${found.distance} away)\n` +
+  if (!await confirmDialog(`Launch ruins survey?\n\nTarget: ${found.moon.name}, ${traceLabel(xenoTrace(found.moon.id))} (${sysName}, ${found.distance} away)\n` +
     `From: ${planet.name}\nTemplate: ${r.name}` +
     (r.short ? '\n\n⚠ Some template ships are short; sending what is available.' : ''), r.ships)) return;
 
