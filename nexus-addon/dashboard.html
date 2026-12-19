@@ -1013,14 +1013,23 @@
       <label>Fleet template
         <select id="xn-template"></select>
       </label>
+      <label>Site type
+        <select id="xn-trace">
+          <option value="">Any</option>
+          <option value="ruins">Ruins</option>
+          <option value="spire">Spire</option>
+          <option value="observatory">Observatory</option>
+          <option value="necropolis">Necropolis</option>
+        </select>
+      </label>
       <button id="xn-scan">Launch Ruins Survey</button>
       <span id="xn-progress" style="color:var(--color-muted); font-size:0.8rem;"></span>
       <span id="xn-slots" style="margin-left:auto; color:var(--color-muted); font-size:0.8rem;" title="Fleet slots in use"></span>
     </div>
     <div id="xn-avail" style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; color:var(--color-muted); font-size:0.85rem; margin-bottom:8px;"></div>
     <div style="color:var(--color-muted); font-size:0.8rem; margin-bottom:8px;">
-      Finds the nearest system with an unowned Ancient moon not already targeted by an in-flight ruins survey,
-      then launches one there with the selected fleet template.
+      Finds the nearest system with an unowned Ancient moon of the chosen site type not already targeted by an
+      in-flight ruins survey, then launches one there with the selected fleet template.
     </div>
 
     <div class="reports-section">
@@ -1453,9 +1462,10 @@
           </div>
           <div id="defender-player-opts" class="tech-panel">
             <label style="flex-direction:row; gap:5px;">
-              <input id="defender-own-bonuses" type="checkbox" /> Use my own research and bonuses
+              <input id="defender-own-bonuses" type="checkbox" /> Fill with my own research and bonuses
             </label>
-            <label style="flex-direction:row; gap:5px;">
+            <!-- The game attaches Leadership to the attacker only: kept for the shared code, never shown. -->
+            <label style="display:none;">
               <input id="defender-leadership" type="checkbox" /> Attach my leadership
             </label>
             <div class="tech-grid" id="defender-bonuses"></div>

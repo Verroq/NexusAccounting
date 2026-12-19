@@ -4,7 +4,7 @@ import { setupDomStub } from './helpers.js';
 
 // simulator.js wires DOM listeners at import (run button, reset); stub first.
 setupDomStub();
-const { lossEntries, fleetRows, simPayload, mergeSideFleets } = await import('../nexus-addon/tabs/simulator.js');
+const { lossEntries, fleetRows, simPayload, mergeSideFleets, ownBonusInputs } = await import('../nexus-addon/tabs/simulator.js');
 
 // Trimmed from a real POST /api/combat-simulator/simulate response (s0,
 // 2026-08-30) — see docs/api/post/combat_simulator_simulate.md. The shapes that
@@ -134,4 +134,14 @@ test('mergeSideFleets handles a single fleet and an empty side', () => {
   assert.deepEqual(mergeSideFleets([fleet({ quantities: { 5: 3 } }) ]).fleet,
     [{ shipDefId: 5, quantity: 3 }]);
   assert.deepEqual(mergeSideFleets([]), { conflicts: [], fleet: [] });
+});
+
+test('ownBonusInputs turns Command Center stats into manual percent fields', () => {
+  const v = ownBonusInputs({ attack_bonus: 0.125, ship_hp_bonus: 0.1, armor_pierce: 0.04, production_bonus: 0.5 }, 3);
+  assert.strictEqual(v.attackBonus, '12.5');
+  assert.strictEqual(v.hpBonus, '10');
+  assert.strictEqual(v.armorPierce, '4');
+  assert.strictEqual(v.carrierHangarLevel, '3');
+  assert.strictEqual(v.torpedoBonus, '');   // not in the stats: blank, read as 0
+  assert.ok(!('productionBonus' in v));     // non-combat stats ignored
 });
