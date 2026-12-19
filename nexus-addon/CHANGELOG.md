@@ -6,6 +6,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [3.0.4] - 2026-12-19
+
 ### Added
 - **Xeno site type**: the Xeno tab has a Site type picker (Any, Ruins,
   Spire, Observatory, Necropolis). Ruins surveys then go to the nearest
