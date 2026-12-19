@@ -427,6 +427,8 @@ browser.runtime.onMessage.addListener((msg, sender) => {
   // like every other POST — a Bearer POST straight from the extension trips an
   // Origin 500 server-side.
   if (msg.type === 'SIM_BOOTSTRAP') return apiGet('/api/combat-simulator/bootstrap');
+  // { stats: { attack_bonus: 0.12, … } }: your bonuses as fractions, to fill a defender by hand.
+  if (msg.type === 'SIM_OWN_STATS') return apiGet('/api/command-center/stats');
   if (msg.type === 'SIM_RUN') return simulateCombat(msg.attacker, msg.defender);
   if (msg.type === 'GET_PLAYER_RANK') return getPlayerRanks(msg.name);
   if (msg.type === 'GET_RESOURCES') return getResources();

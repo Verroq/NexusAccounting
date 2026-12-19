@@ -24,18 +24,33 @@ export function fmt(n) {
 
 // Percentage bonuses the game accepts when you type them in by hand instead of
 // loading your own research. Sent as fractions (12.5 → 0.125); carrierHangarLevel
-// is the odd one out and goes as a 0-5 integer level.
-const BONUS_FIELDS = [
-  ['attackBonus', 'Attack'], ['hpBonus', 'Ship HP'], ['shipShieldBonus', 'Ship shield'],
-  ['damageReduction', 'Damage reduction'], ['shieldRegen', 'Shield regen'],
-  ['nanobotRepair', 'Nanobot repair'], ['phaseShieldDodge', 'Phase shield dodge'],
-  ['fleetTactics', 'Fleet tactics'], ['armorPierce', 'Armour pierce'],
-  ['torpedoBonus', 'Torpedo'], ['ionDisableChance', 'Ion disable chance'],
-  ['laserAttackBonus', 'Laser attack'], ['kineticAttackBonus', 'Kinetic attack'],
-  ['plasmaAttackBonus', 'Plasma attack'], ['missileAttackBonus', 'Missile attack'],
-  ['ionAttackBonus', 'Ion attack'], ['bomberAttackBonus', 'Bomber attack'],
-  ['dreadnoughtAttackBonus', 'Dreadnought attack'],
+// is the odd one out and goes as a 0-5 integer level. The third column is the
+// key of the same bonus in /api/command-center/stats (the game client's own
+// pairing), used to fill a side with your real values.
+export const BONUS_FIELDS = [
+  ['attackBonus', 'Attack', 'attack_bonus'], ['hpBonus', 'Ship HP', 'ship_hp_bonus'],
+  ['shipShieldBonus', 'Ship shield', 'ship_shield_bonus'], ['damageReduction', 'Damage reduction', 'damage_reduction'],
+  ['shieldRegen', 'Shield regen', 'shield_regen_bonus'], ['nanobotRepair', 'Nanobot repair', 'nanobot_repair_bonus'],
+  ['phaseShieldDodge', 'Phase shield dodge', 'phase_shield_dodge'], ['fleetTactics', 'Fleet tactics', 'fleet_tactics_bonus'],
+  ['armorPierce', 'Armour pierce', 'armor_pierce'], ['torpedoBonus', 'Torpedo', 'torpedo_bonus'],
+  ['ionDisableChance', 'Ion disable chance', 'ion_disable_chance'], ['laserAttackBonus', 'Laser attack', 'laser_attack_bonus'],
+  ['kineticAttackBonus', 'Kinetic attack', 'kinetic_attack_bonus'], ['plasmaAttackBonus', 'Plasma attack', 'plasma_attack_bonus'],
+  ['missileAttackBonus', 'Missile attack', 'missile_attack_bonus'], ['ionAttackBonus', 'Ion attack', 'ion_attack_bonus'],
+  ['bomberAttackBonus', 'Bomber attack', 'bomber_attack_bonus'],
+  ['dreadnoughtAttackBonus', 'Dreadnought attack', 'dreadnought_attack_bonus'],
+  ['planetaryAttackBonus', 'Planetary attack', 'planetary_attack_bonus'],
 ];
+
+// Manual-bonus inputs ({ field: percent string }) holding your own stats.
+// Fractions → percents; a bonus you do not have stays blank (= 0).
+export function ownBonusInputs(stats, carrierLevel) {
+  const out = { carrierHangarLevel: carrierLevel ? String(carrierLevel) : '' };
+  for (const [key, , stat] of BONUS_FIELDS) {
+    const v = Number(stats?.[stat]);
+    out[key] = v ? String(Math.round(v * 10000) / 100) : '';
+  }
+  return out;
+}
 
 const CARRIER_MAX = 5;
 
@@ -426,8 +441,10 @@ function buildSide(side) {
   captureFleet(side);                       // fold the on-screen inputs back in
   const { fleet, conflicts } = mergeSideFleets(SIDES[side].fleets);
   const type = sideType(side);
-  const useOwnBonuses = type === 'player' && document.getElementById(`${side}-own-bonuses`).checked;
-  const attachLeadership = type === 'player' && document.getElementById(`${side}-leadership`).checked;
+  // The server takes your bonuses and Leadership for the attacker only ("can only be
+  // used by the attacking Player fleet"): on defence the box fills the manual fields.
+  const useOwnBonuses = side === 'attacker' && type === 'player' && document.getElementById(`${side}-own-bonuses`).checked;
+  const attachLeadership = side === 'attacker' && type === 'player' && document.getElementById(`${side}-leadership`).checked;
   const levels = side === 'defender' && type === 'player' ? readDefenseLevels() : {};
   const pct = id => (Number(document.getElementById(id)?.value) || 0) / 100;
 
@@ -793,7 +810,7 @@ function applySideVisibility(side) {
   const isPlayer = type === 'player';
   document.getElementById(`${side}-zone-wrap`).style.display = type === 'pirate' ? '' : 'none';
   document.getElementById(`${side}-player-opts`).style.display = isPlayer ? '' : 'none';
-  const own = document.getElementById(`${side}-own-bonuses`).checked && isPlayer;
+  const own = side === 'attacker' && document.getElementById(`${side}-own-bonuses`).checked && isPlayer;
   document.getElementById(`${side}-bonuses`).style.display = own ? 'none' : '';
   if (side === 'defender') {
     document.getElementById('defender-defense-box').style.display = isPlayer ? '' : 'none';
@@ -805,7 +822,28 @@ function wireSide(side) {
     buildFleetInputs(side);
     applySideVisibility(side);
   });
-  document.getElementById(`${side}-own-bonuses`).addEventListener('change', () => applySideVisibility(side));
+  document.getElementById(`${side}-own-bonuses`).addEventListener('change', e => {
+    if (side === 'defender' && e.target.checked) fillOwnBonuses(side);
+    applySideVisibility(side);
+  });
+}
+
+// Fills a side's manual bonus fields with your current stats (Command Center).
+async function fillOwnBonuses(side) {
+  const box = document.getElementById(`${side}-own-bonuses`);
+  const status = document.getElementById('sim-status');
+  const res = await browser.runtime.sendMessage({ type: 'SIM_OWN_STATS' });
+  if (!res || res.error || !res.stats) {
+    box.checked = false;
+    status.textContent = `Could not read your bonuses: ${res?.error || 'no answer'}. ` +
+      'They come from the game\'s Command Center; type them in by hand instead.';
+    status.className = 'error';
+    return;
+  }
+  const values = ownBonusInputs(res.stats, boot?.ownProfile?.carrierOperationsLevel);
+  document.querySelectorAll(`input[data-bonus-side="${side}"]`).forEach(input => {
+    input.value = values[input.dataset.bonus] ?? '';
+  });
 }
 
 export function initSimulatorTab() {

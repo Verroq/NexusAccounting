@@ -12,6 +12,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   unowned Ancient moon of that type, and the confirmation shows the type.
   The type is computed from the moon id exactly as the game does.
 
+### Fixed
+- **Combat simulator, defender side**: "Use my own research and bonuses"
+  made the game refuse the run ("Your bonuses and Leadership can only be
+  used by the attacking Player fleet"). On the defender it is now "Fill
+  with my own research and bonuses": it copies your current bonuses (from
+  the game's Command Center stats) into the defender's manual fields, which
+  you can still edit, and the run sends them as manual bonuses. Leadership
+  can no longer be attached to the defender. Planetary attack is now among
+  the manual bonuses.
+
 ## [3.0.3] - 2026-10-31
 
 ### Fixed

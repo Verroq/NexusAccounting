@@ -1462,9 +1462,10 @@
           </div>
           <div id="defender-player-opts" class="tech-panel">
             <label style="flex-direction:row; gap:5px;">
-              <input id="defender-own-bonuses" type="checkbox" /> Use my own research and bonuses
+              <input id="defender-own-bonuses" type="checkbox" /> Fill with my own research and bonuses
             </label>
-            <label style="flex-direction:row; gap:5px;">
+            <!-- The game attaches Leadership to the attacker only: kept for the shared code, never shown. -->
+            <label style="display:none;">
               <input id="defender-leadership" type="checkbox" /> Attach my leadership
             </label>
             <div class="tech-grid" id="defender-bonuses"></div>
